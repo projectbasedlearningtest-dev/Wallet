@@ -315,6 +315,8 @@ async function loadBalance(){
 
   $("balanceBig").textContent = eth.toFixed(6) + " SepoliaETH";
   $("balanceTop").textContent = "Balance: " + eth.toFixed(6) + " ETH";
+
+  setInterval(loadBalance, 1000);
 }
 
 
