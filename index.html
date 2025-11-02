@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Minimal Futuristic Wallet — Live Prices & Chart</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+:root{
+  --bg:#071015;
+  --panel:#0d1114;
+  --panel2:#12161a;
+  --accent:#7c93ff;
+  --accent-2:#5f73d9;
+  --muted:#9aa4ad;
+  --text:#e8eef8;
+  --r:12px;
+  font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;height:100vh;display:grid;grid-template-columns:320px 1fr;background:var(--bg);color:var(--text);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+}
+
+/* SIDEBAR */
+.sidebar{
+  background:var(--panel);padding:22px;border-right:1px solid #0f1316;display:flex;flex-direction:column;gap:14px;
+}
+.brand{font-weight:700;color:var(--accent);font-size:18px}
+.section-title{font-size:12px;color:var(--muted);margin-top:6px}
+.addrBox{
+  background:var(--panel2);padding:10px 12px;border-radius:10px;font-family:monospace;font-size:13px;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border:1px solid #0f1418;
+}
+.connectBtn{
+  margin-top:8px;background:linear-gradient(0deg,var(--accent),var(--accent-2));border-radius:12px;padding:12px 10px;font-weight:800;border:0;cursor:pointer;color:#07102a;
+}
+.pricesList{margin-top:6px;display:flex;flex-direction:column;gap:8px}
+.priceRow{
+  display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:var(--panel2);
+  cursor:pointer;border:1px solid #0f1418;
+}
+.priceRow .sym{font-weight:700}
+.priceRow .val{color:var(--muted);font-family:monospace}
+
+/* MAIN */
+.main{padding:32px;overflow:auto}
+.headerRow{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.balanceBig{font-size:44px;font-weight:800;text-align:center;margin:8px 0}
+.actions{display:flex;gap:18px;justify-content:center;margin-bottom:24px}
+.actionBtn{
+  min-width:130px;padding:16px 18px;border-radius:12px;background:var(--panel2);border:1px solid #0f1418;font-weight:800;cursor:pointer;text-align:center;
+  font-size:15px;
+}
+.container{display:flex;gap:20px;align-items:flex-start}
+.leftCol{flex:1;max-width:820px}
+.rightCol{width:380px}
+
+/* boxes */
+.box{background:var(--panel2);padding:16px;border-radius:12px;border:1px solid #0f1418}
+.small{font-size:13px;color:var(--muted)}
+.kv{font-family:monospace;font-weight:700}
+
+/* send inline small */
+.sendInline input{width:100%;padding:10px;border-radius:8px;border:1px solid #15181b;background:transparent;color:var(--text);margin-bottom:8px}
+.sendInline .row{display:flex;gap:8px}
+
+/* tx list */
+.txList{max-height:300px;overflow:auto;margin-top:10px}
+.txItem{padding:10px;border-bottom:1px solid #0f1418;font-family:monospace;display:flex;justify-content:space-between}
+.txSmall{font-size:12px;color:var(--muted)}
+
+/* modal (mobile shaped) */
+.modalBG{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;z-index:9999}
+.modalCard{width:360px;max-width:94%;background:var(--panel2);border-radius:18px;padding:16px;border:1px solid #16191c;box-shadow:0 16px 40px rgba(0,0,0,0.6)}
+.modalTitle{font-weight:800;text-align:center;margin-bottom:8px}
+.modalSmall{font-size:13px;color:var(--muted);text-align:center;margin-bottom:10px}
+.modalInput{width:100%;padding:12px;border-radius:10px;border:1px solid #16191c;background:transparent;color:var(--text);margin-bottom:8px}
+.modalRow{display:flex;gap:8px}
+.modalBtn{flex:1;padding:12px;border-radius:10px;border:0;background:linear-gradient(0deg,var(--accent),var(--accent-2));color:#07102a;font-weight:800;cursor:pointer}
+.modalCancel{flex:1;padding:12px;border-radius:10px;background:#111316;border:1px solid #16191c;color:var(--muted);cursor:pointer}
+
+/* chart canvas container */
+.chartWrap{height:180px}
+
+/* utility */
+.copyBtn{padding:8px;border-radius:8px;background:#0b0e11;border:1px solid #15181b;color:var(--muted);cursor:pointer}
+
+/* responsive */
+@media (max-width:980px){
+  body{grid-template-columns:1fr}
+  .rightCol{width:100%}
+  .actions{flex-wrap:wrap}
+}
+select, option {
+  color: black !important;
+}
+
+#modalCard {
+  max-width: 420px;
+  width: 90vw;
+}
+
+#modalCard input, 
+#modalCard select {
+  width: 100%;
+}
+
+.modalContent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qrBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+img.qr {
+  width: 160px;
+  height: 160px;
+}
+
+.modalCard {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="brand">WALLET</div>
+  <div class="section-title">Account</div>
+  <div id="addrBox" class="addrBox" title="Click to view full address">Not connected</div>
+  <button id="connectBtn" class="connectBtn">Connect Wallet</button>
+
+  <div class="section-title">Live Prices</div>
+  <div id="pricesList" class="pricesList">
+    <!-- filled dynamically -->
+  </div>
+
+  <div class="section-title">Etherscan API (optional)</div>
+  <input id="etherscanKey" placeholder="Paste Etherscan key (optional)" class="modalInput" />
+  <div class="small">Paste key then click "Load history" in transactions.</div>
+</div>
+
+<!-- MAIN AREA -->
+<div class="main">
+  <div class="headerRow">
+  <div class="small">Minimal Futuristic Wallet</div>
+  <div style="text-align:right">
+    <div class="small" id="networkLabel">Network: -</div>
+    <div class="small" id="balanceTop">Balance: 0.000000 ETH</div>
+  </div>
+</div>
+
+  <div id="balanceBig" class="balanceBig">0.000000 ETH</div>
+
+  <div class="actions">
+    <div id="btnSend" class="actionBtn">Send</div>
+    <div id="btnSwap" class="actionBtn">Swap</div>
+    <div id="btnBuy" class="actionBtn">Buy</div>
+    <div id="btnReceive" class="actionBtn">Receive</div>
+  </div>
+
+  <div class="container">
+    <div class="leftCol">
+      <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Quick send</strong></div>
+          <div class="small">Inline</div>
+        </div>
+        <div class="sendInline" style="margin-top:10px">
+          <input id="miniTo" placeholder="Recipient 0x..." />
+          <input id="miniAmt" type="number" step="0.0001" placeholder="Amount ETH" />
+          <div style="display:flex;gap:8px">
+            <div id="miniSend" class="actionBtn" style="flex:1">Send</div>
+            <div id="miniFillSwap" class="actionBtn" style="flex:1">Swap</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="box" style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Transactions</strong></div>
+          <div class="small">Contract watch & history</div>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <input id="contractAddr" placeholder="Contract address to watch (optional)" class="modalInput" />
+          <select id="contractNetwork" class="modalInput" style="width:160px;padding:10px">
+            <option value="eth">Ethereum</option>
+            <option value="arb">Arbitrum</option>
+            <option value="matic">Polygon</option>
+            <option value="bsc">BSC</option>
+          </select>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div id="watchContract" class="actionBtn" style="flex:1">Watch</div>
+          <div id="loadHistory" class="actionBtn" style="flex:1">Load history</div>
+        </div>
+
+        <div id="txList" class="txList" style="margin-top:12px">No transactions loaded.</div>
+      </div>
+    </div>
+
+    <div class="rightCol">
+      <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Selected Token</strong></div>
+          <div id="selectedTokenLabel" class="small">—</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="small">Price</div>
+          <div id="selectedPrice" class="kv" style="margin-top:8px">$0.00</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="small">Details</div>
+          <div id="selectedDetails" class="small" style="margin-top:8px">Click a token on the left for live chart & details.</div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <div id="viewExplorer" class="actionBtn" style="flex:1">Explorer</div>
+          <div id="copyAddr" class="actionBtn" style="flex:1">Copy</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL (mobile shaped) -->
+<div id="modalBG" class="modalBG" aria-hidden="true">
+  <div id="modalCard" class="modalCard" role="dialog" aria-modal="true"></div>
+</div>
+
+<script>
+// ---------------- CONFIG ----------------
+const TOKENS = ["ETH","BTC","BNB","SOL","MATIC"];
+const TOKEN_PAIRS = TOKENS.map(t => t+"USDT");
+const POLL_MS = 2000;
+
+let account = null;
+let prices = {};
+let tokenHistory = { ETH:[], BTC:[], BNB:[], SOL:[], MATIC:[] };
+
+// DOM helper
+const $ = id => document.getElementById(id);
+
+// ---------------- MODALS ----------------
+function showModal(html){
+  $("modalCard").innerHTML = html;
+  $("modalBG").style.display="flex";
+}
+function closeModal(){ $("modalBG").style.display="none"; }
+
+// ---------------- WALLET ----------------
+async function autoConnect(){
+  if(!window.ethereum) return;
+  try{
+    const accs = await ethereum.request({ method:"eth_accounts" });
+    if(accs.length > 0) setAccount(accs[0]);
+  }catch(e){}
+}
+
+async function connectWallet(){
+  if(!window.ethereum) return alert("Install MetaMask");
+  const accs = await ethereum.request({ method:"eth_requestAccounts" });
+  setAccount(accs[0]);
+}
+
+function setAccount(a){
+  account = a;
+  $("addrBox").textContent = a.slice(0,6)+"..."+a.slice(-4);
+  $("connectBtn").textContent = "Connected";
+  $("connectBtn").disabled = true;
+  loadNetwork();
+  loadBalance();
+}
+
+if(window.ethereum){
+  ethereum.on("accountsChanged",()=>location.reload());
+  ethereum.on("chainChanged",()=>location.reload());
+}
+
+// ---------------- NETWORK ----------------
+async function loadNetwork(){
+  $("networkLabel").textContent = "Sepolia Testnet";
+}
+
+// ---------------- BALANCE (Sepolia) ----------------
+async function loadBalance(){
+  if(!account) return;
+
+  const hex = await ethereum.request({
+    method:"eth_getBalance",
+    params:[account,"latest"]
+  });
+
+  // Convert hex -> decimal string -> Ether (with decimals)
+  const wei = BigInt(hex);
+  const eth = Number(wei) / 1e18;
+
+  $("balanceBig").textContent = eth.toFixed(6) + " SepoliaETH";
+  $("balanceTop").textContent = "Balance: " + eth.toFixed(6) + " ETH";
+}
+
+
+// ---------------- SEND ----------------
+function openSend(){
+  showModal(`
+    <div class="modalTitle">Send SepoliaETH</div>
+    <input id="sendTo" class="modalInput" placeholder="0x.. address">
+    <input id="sendAmt" class="modalInput" type="number" step="0.0001" placeholder="Amount">
+    <button class="modalBtn" onclick="sendTx()">Send</button>
+    <button class="modalCancel" onclick="closeModal()">Cancel</button>
+  `);
+}
+
+async function sendTx(){
+  const to = $("sendTo").value;
+  const amt = Number($("sendAmt").value);
+  const wei = "0x"+BigInt(amt*1e18).toString(16);
+
+  await ethereum.request({
+    method:"eth_sendTransaction",
+    params:[{from:account,to,value:wei}]
+  });
+
+  alert("Sent");
+  closeModal();
+}
+
+// ---------------- SWAP ----------------
+function openSwap(){
+  showModal(`
+    <div class="modalTitle">Swap</div>
+    
+    <select id="sFrom" class="modalInput">
+      ${TOKENS.map(t=>`<option>${t}</option>`).join("")}
+    </select>
+
+    <select id="sTo" class="modalInput">
+      ${TOKENS.map(t=>`<option>${t}</option>`).join("")}
+    </select>
+
+    <input id="sAmt" class="modalInput" type="number" step="0.0001" placeholder="Amount">
+    
+    <div id="swapOut" class="modalSmall">Output: 0</div>
+
+    <button class="modalCancel" onclick="closeModal()">Close</button>
+  `);
+
+  $("sAmt").addEventListener("input", liveSwap);
+  $("sFrom").addEventListener("change", liveSwap);
+  $("sTo").addEventListener("change", liveSwap);
+}
+
+function liveSwap(){
+  const amt = Number($("sAmt").value || 0);
+  const from = $("sFrom").value;
+  const to = $("sTo").value;
+  
+  const out = (amt * (prices[from+"USDT"]||1))/(prices[to+"USDT"]||1);
+  $("swapOut").textContent = `Output: ${out.toFixed(5)} ${to}`;
+}
+
+// ---------------- BUY FLOW ----------------
+function openBuy(){
+  showModal(`
+    <div class="modalTitle">Buy Crypto</div>
+    <select id="buyToken" class="modalInput">
+      ${TOKENS.map(t=>`<option>${t}</option>`).join("")}
+    </select>
+    <button class="modalBtn" onclick="openBuyChart()">Continue</button>
+    <button class="modalCancel" onclick="closeModal()">Cancel</button>
+  `);
+}
+
+function openBuyChart(){
+  const t = $("buyToken").value;
+  openToken(t, true);
+}
+
+function openCardForm(){
+  showModal(`
+    <div class="modalTitle">Payment Details</div>
+    <input class="modalInput" placeholder="Name on card">
+    <input class="modalInput" placeholder="Card Number">
+    <input class="modalInput" placeholder="Expiry MM/YY">
+    <input class="modalInput" placeholder="CVV">
+    <button class="modalBtn" onclick="alert('Demo — no real card processing')">Pay</button>
+    <button class="modalCancel" onclick="closeModal()">Cancel</button>
+  `);
+}
+
+// ---------------- RECEIVE ----------------
+function openReceive(){
+  showModal(`
+    <div class="modalTitle">Receive</div>
+    <div class="qrBox">
+      <div>${account}</div>
+      <img class="qr" src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${account}">
+      <button class="modalBtn" onclick="navigator.clipboard.writeText('${account}')">Copy</button>
+      <button class="modalCancel" onclick="closeModal()">Close</button>
+    </div>
+  `);
+}
+
+// ---------------- LIVE PRICE FEED ----------------
+async function fetchPrices(){
+  const res = await fetch("https://api.binance.com/api/v3/ticker/price");
+  const data = await res.json();
+
+  TOKENS.forEach(t=>{
+    const row = data.find(x=>x.symbol===t+"USDT");
+    if(!row) return;
+    const px = Number(row.price);
+    
+    prices[t+"USDT"] = px;
+    tokenHistory[t].push(px);
+    if(tokenHistory[t].length>120) tokenHistory[t].shift();
+  });
+
+  $("pricesList").innerHTML = TOKENS.map(t=>{
+    return `<div class="priceRow" onclick="openToken('${t}')">
+      <div>${t}</div><div>$${(prices[t+"USDT"]||0).toFixed(2)}</div>
+    </div>`;
+  }).join("");
+}
+
+// ---------------- CHART ----------------
+function openToken(t, fromBuy){
+  showModal(`
+    <div class="modalTitle">${t} Chart</div>
+    <div id="modalP" class="kv">$0.00</div>
+    <canvas id="chart" style="height:200px"></canvas>
+    ${fromBuy?`<button class="modalBtn" onclick="openCardForm()">Buy ${t}</button>`:""}
+    <button class="modalCancel" onclick="closeModal()">Close</button>
+  `);
+
+  setTimeout(()=>drawChart(t),100);
+}
+
+function drawChart(t){
+  const ctx = document.getElementById("chart").getContext("2d");
+  new Chart(ctx,{
+    type:"line",
+    data:{ labels: tokenHistory[t].map(()=>""), datasets:[{ data: tokenHistory[t], borderColor:"white", borderWidth:2 }] },
+    options:{ scales:{ x:{display:false} } }
+  });
+
+  const int = setInterval(()=>{
+    if(!$("modalP")) return clearInterval(int);
+    $("modalP").textContent = "$"+(prices[t+"USDT"]||0).toFixed(2);
+  },1000);
+}
+
+// ---------------- INIT ----------------
+function start(){
+  $("connectBtn").onclick = connectWallet;
+  $("btnSend").onclick = openSend;
+  $("btnSwap").onclick = openSwap;
+  $("btnBuy").onclick = openBuy;
+  $("btnReceive").onclick = openReceive;
+
+  autoConnect();
+  fetchPrices();
+  setInterval(fetchPrices,POLL_MS);
+}
+window.onload = start;
+</script>
+
+</body>
+</html>
